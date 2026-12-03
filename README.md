@@ -1,11 +1,13 @@
 # Oura Visualization and Analysis
 
+![Oura sleep and activity timeline example](assets/screenshot.png)
+*Example data is synthetic; no real Oura or personal health data is shown.*
+
+
 Local visualization tool for Oura sleep and activity data. \
 Data is displayed in a 2D graph with hours in the X axis and Days in the Y axis.
 
-![Oura sleep and activity timeline example](assets/screenshot.png)
 
-*Example data is synthetic; no real Oura or personal health data is shown.*
 
 ## Run locally
 
@@ -20,7 +22,7 @@ cp .env.example .env
 uvicorn oura_visualization.main:app --app-dir src --host 127.0.0.1 --port 8000 --env-file .env
 ```
 
-Register an Oura API application at <https://cloud.ouraring.com/oauth/applications> and set its redirect URI to `http://localhost:8000/oauth/callback`. Oura requires `localhost` for plain HTTP local redirects. The client ID and secret go only in the ignored local `.env` file.
+Register an Oura API application at <https://developer.ouraring.com/applications> and set its redirect URI to `http://localhost:8000/oauth/callback`. Oura requires `localhost` for plain HTTP local redirects. The client ID and secret go only in the ignored local `.env` file.
 
 Open <http://127.0.0.1:8000> and choose **Connect Oura**. OAuth tokens remain in memory; you will need to connect again after restarting the app. After connecting, choose a date range and load it to view sleep stages and 5-minute activity classifications on one daily timeline, with readiness, sleep, and activity scores alongside it. The 24-hour timeline centers on the median nightly sleep midpoint in the selected range, and each sleep stage, activity class, and score column can be toggled in the legend. Deep, light, and REM stages take priority over activity; awake sleep tints inactive-or-higher activity. Daily stress is not plotted on the hourly axis because the API only provides daily stress summaries. Sign-in does not trigger a history import. Requested records are held in memory and cached for that collection/range until shutdown.
 

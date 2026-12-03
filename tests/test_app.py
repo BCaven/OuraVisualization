@@ -12,7 +12,7 @@ def test_home_page_is_served() -> None:
         response = client.get("/")
 
     assert response.status_code == 200
-    assert "<h1>Sleep" in response.text
+    assert "<h1" not in response.text
     assert 'id="range-form"' in response.text
     assert "PERSONAL INSIGHTS" not in response.text
     assert "Sleep stages are shown at the resolution" not in response.text

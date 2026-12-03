@@ -79,7 +79,7 @@ button, a, select { -webkit-tap-highlight-color: transparent; }
 .connection-dot.error { background: var(--danger); }
 .connect-link { margin-left: 7px; color: var(--accent); font-weight: 700; text-decoration: none; }
 
-.page-heading { display: flex; align-items: end; justify-content: space-between; gap: 28px; padding: 40px 0 27px; }
+.page-heading { display: flex; align-items: end; justify-content: flex-end; gap: 28px; padding: 40px 0 27px; }
 .eyebrow { margin: 0 0 8px; color: var(--subtle); font-size: 9px; font-weight: 700; letter-spacing: .15em; }
 h1, h2 { margin: 0; font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif; letter-spacing: -.045em; }
 h1 { color: var(--foreground); font-size: clamp(29px, 3.2vw, 40px); font-weight: 600; line-height: 1.15; }
