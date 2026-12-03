@@ -1,6 +1,11 @@
 # Oura Visualization and Analysis
 
-A local-first, cross-platform application for exploring Oura data over long periods. The backend is Python; health data and analysis are intended to remain in memory and on the user's device.
+Local visualization tool for Oura sleep and activity data. \
+Data is displayed in a 2D graph with hours in the X axis and Days in the Y axis.
+
+![Oura sleep and activity timeline example](assets/screenshot.png)
+
+*Example data is synthetic; no real Oura or personal health data is shown.*
 
 ## Run locally
 
@@ -29,8 +34,6 @@ Create the local configuration there with `Copy-Item .env.example .env` (instead
 - Oura client credentials and tokens are never stored in the repository. OAuth access and refresh tokens exist only in process memory; sign-in is required again after restart.
 - Health records are held only in an in-memory store and cleared when the application shuts down.
 - Data requests are lazy: only the selected collection/date range is fetched. Collections are fetched from Oura's API with pagination and cached in RAM for the current process.
-
-See [PLAN.md](PLAN.md) for the agreed architecture and delivery sequence.
 
 ## Tests
 
