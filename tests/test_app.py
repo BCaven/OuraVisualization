@@ -15,6 +15,9 @@ def test_home_page_is_served() -> None:
         response = client.get("/")
 
     assert response.status_code == 200
+    assert 'name="color-scheme" content="dark"' in response.text
+    assert 'name="theme-color" content="#161a1d"' in response.text
+    assert "prefers-color-scheme" not in response.text
     assert "<h1" not in response.text
     assert 'id="range-form"' in response.text
     assert "PERSONAL INSIGHTS" not in response.text
@@ -50,6 +53,8 @@ def test_frontend_assets_are_served_locally() -> None:
         spiral = client.get("/static/spiral.js")
 
     assert stylesheet.status_code == 200
+    assert "color-scheme: dark;" in stylesheet.text
+    assert "prefers-color-scheme" not in stylesheet.text
     assert ".hypnogram" in stylesheet.text
     assert "--activity-inactive: var(--track-background)" in stylesheet.text
     assert "--activity-low: #44334f" in stylesheet.text

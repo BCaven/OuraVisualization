@@ -1,63 +1,37 @@
 :root {
   font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
-  color-scheme: light dark;
+  color-scheme: dark;
   color: var(--foreground);
   background: var(--background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --background: #f6f7f8;
-  --foreground: #434a51;
-  --muted: #71787f;
-  --subtle: #8e979f;
-  --line: #d7dcdf;
-  --line-soft: #eceff1;
-  --accent: #3882c2;
-  --accent-strong: #144b7b;
-  --panel: #fff;
-  --panel-muted: #f6f7f8;
-  --blue-wash: #eaf2f8;
-  --danger: #a74d45;
-  --danger-background: #fff9f8;
-  --danger-line: #f0d7d4;
-  --success: #3882c2;
-  --success-wash: #eaf2f8;
+  --background: #161a1d;
+  --foreground: #b1b6b9;
+  --muted: #89949a;
+  --subtle: #637179;
+  --line: #343f46;
+  --line-soft: #343f46;
+  --accent: #8fafcc;
+  --accent-strong: #235d9f;
+  --panel: #1e2225;
+  --panel-muted: #1e2225;
+  --blue-wash: #253746;
+  --danger: #e4a49c;
+  --danger-background: #251d1f;
+  --danger-line: #5f3b3b;
+  --success: #8fafcc;
+  --success-wash: #253746;
   --deep: #304c73;
   --light: #5d94b7;
   --rem: #66c5df;
   --awake: #f1f2f4;
   --activity-rest: #89949a;
   --activity-inactive: var(--track-background);
-  --activity-low: #59456f;
-  --activity-medium: #78648f;
-  --activity-high: #9988ad;
-  --activity-hatch: #71787f;
-  --track-background: #fff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #161a1d;
-    --foreground: #b1b6b9;
-    --muted: #89949a;
-    --subtle: #637179;
-    --line: #343f46;
-    --line-soft: #343f46;
-    --accent: #8fafcc;
-    --accent-strong: #235d9f;
-    --panel: #1e2225;
-    --panel-muted: #1e2225;
-    --blue-wash: #253746;
-    --danger: #e4a49c;
-    --danger-background: #251d1f;
-    --danger-line: #5f3b3b;
-    --success: #8fafcc;
-    --success-wash: #253746;
-    --activity-low: #44334f;
-    --activity-medium: #594563;
-    --activity-high: #706080;
-    --activity-hatch: #89949a;
-    --track-background: #1e2225;
-  }
+  --activity-low: #44334f;
+  --activity-medium: #594563;
+  --activity-high: #706080;
+  --activity-hatch: #89949a;
+  --track-background: #1e2225;
 }
 
 * { box-sizing: border-box; }

@@ -175,7 +175,7 @@ export async function createSpiral(
     awake: color("--awake", "#f1f2f4"),
     "activity-0": color("--activity-hatch", "#71787f"),
     "activity-1": color("--activity-rest", "#89949a"),
-    "activity-2": color("--track-background", "#ffffff"),
+    "activity-2": color("--track-background", "#1e2225"),
     "activity-3": color("--activity-low", "#59456f"),
     "activity-4": color("--activity-medium", "#78648f"),
     "activity-5": color("--activity-high", "#9988ad"),
@@ -187,7 +187,7 @@ export async function createSpiral(
   const activeHiddenSeries = new Set(hiddenSeries);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setClearColor(color("--background", "#f6f7f8"));
+  renderer.setClearColor(color("--background", "#161a1d"));
   renderer.domElement.setAttribute("role", "img");
   renderer.domElement.setAttribute(
     "aria-label",
@@ -196,7 +196,7 @@ export async function createSpiral(
   stage.replaceChildren(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(color("--background", "#f6f7f8"));
+  scene.background = new THREE.Color(color("--background", "#161a1d"));
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
   const radius = 4;
   const basePitch = Math.max(0.18, 8 / Math.max(days.length, 1));
