@@ -19,6 +19,7 @@ const activityInfo = {
 const hiddenSeries = new Set();
 let spiralView = null;
 let browserSessionId = null;
+let mergeCutoffPercent = 25;
 const byId = (id) => document.getElementById(id);
 const sessionStorageKey = "oura-visualization-session";
 const dateInput = (date) => {
@@ -448,13 +449,22 @@ async function buildTimeline(startDate, endDate, sleepDays, activityRecords) {
     day: day.day,
     intervals: fillTimelineGaps(combineTimelineIntervals(day, axisStartOffset, sleepPeriods)),
   }));
+  const updateAggregationLabel = (daysPerGroup) => {
+    const rangeLabel = `${days.length} ${days.length === 1 ? "day" : "days"}`;
+    byId("hypnogram-count").textContent = daysPerGroup > 1
+      ? `${rangeLabel} · ${daysPerGroup}-day avg`
+      : rangeLabel;
+  };
   spiralView = await createSpiral(
     byId("spiral-stage"),
     spiralDays,
     axisStartOffset,
     hiddenSeries,
     sleepCenterMinutes,
+    updateAggregationLabel,
+    mergeCutoffPercent / 100,
   );
+  spiralView.setMergeCutoff(mergeCutoffPercent / 100);
   updateSeriesVisibility();
 }
 
@@ -531,6 +541,16 @@ async function initialize() {
   });
   byId("dismiss-error").addEventListener("click", clearError);
   byId("timeline-legend").addEventListener("click", toggleSeries);
+  byId("merge-cutoff").addEventListener("change", (event) => {
+    const input = event.currentTarget;
+    if (!input.validity.valid) {
+      input.reportValidity();
+      input.value = String(mergeCutoffPercent);
+      return;
+    }
+    mergeCutoffPercent = Number(input.value);
+    spiralView?.setMergeCutoff(mergeCutoffPercent / 100);
+  });
   byId("connect-link").addEventListener("click", async () => {
     const button = byId("connect-link");
     button.disabled = true;

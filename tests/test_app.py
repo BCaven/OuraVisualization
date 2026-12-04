@@ -37,6 +37,9 @@ def test_home_page_is_served() -> None:
     assert 'id="timeline-legend"' in response.text
     assert 'id="viewer-overlays"' in response.text
     assert 'id="overlay-toggle"' in response.text
+    assert 'id="merge-cutoff"' in response.text
+    assert 'type="number" min="1" max="100" step="1" value="25" required' in response.text
+    assert 'aria-label="Merge cutoff percent of day height"' in response.text
     assert "TIME OF DAY" not in response.text
 
 
@@ -54,6 +57,7 @@ def test_frontend_assets_are_served_locally() -> None:
     assert ".viewer { position: relative; overflow: hidden" in stylesheet.text
     assert ".viewer-overlays" in stylesheet.text
     assert ".overlay-toggle" in stylesheet.text
+    assert ".merge-cutoff-control" in stylesheet.text
     assert script.status_code == 200
     assert "loadDashboardRange" in script.text
     assert "getMedianSleepCenter" in script.text
@@ -64,6 +68,13 @@ def test_frontend_assets_are_served_locally() -> None:
     assert spiral.status_code == 200
     assert "MeshBasicMaterial" in spiral.text
     assert "Raycaster" in spiral.text
+    assert "averageIntervals" in spiral.text
+    assert "controls.enableZoom = false" in spiral.text
+    assert 'addEventListener("wheel"' in spiral.text
+    assert "mergeGroupSize" in spiral.text
+    assert "setMergeCutoff(nextCutoff)" in spiral.text
+    assert "const frameVisibleDays = () =>" in spiral.text
+    assert "frameVisibleDays();" in spiral.text
     assert "ArrowHelper" not in spiral.text
     assert "spiral-axis-label" not in spiral.text
     assert ".spiral-axis-label" not in stylesheet.text

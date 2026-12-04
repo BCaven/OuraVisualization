@@ -12,7 +12,138 @@ const clockLabel = (minutes) => {
   return `${hours % 12 || 12}:${String(total % 60).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
 };
 
-export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, sleepCenterMinutes) {
+const categoryKey = (interval) => {
+  if (interval.sleepStage) return `sleep:${interval.sleepStage}`;
+  if (interval.activityCode !== "" && interval.activityCode != null) {
+    return `activity:${interval.activityCode}`;
+  }
+  return "";
+};
+
+function averageIntervals(group) {
+  const intervalIndexes = group.map(() => 0);
+  const intervals = [];
+  let previousSignature = "";
+  let previousInterval = null;
+
+  for (let minute = 0; minute < 1440; minute += 1) {
+    const sampleMinute = minute + 0.5;
+    const votes = new Map();
+    group.forEach((day, dayIndex) => {
+      const dayIntervals = day.intervals;
+      let intervalIndex = intervalIndexes[dayIndex];
+      while (
+        intervalIndex < dayIntervals.length
+        && dayIntervals[intervalIndex].end <= sampleMinute
+      ) {
+        intervalIndex += 1;
+      }
+      intervalIndexes[dayIndex] = intervalIndex;
+      const interval = dayIntervals[intervalIndex];
+      if (!interval) return;
+      const key = categoryKey(interval);
+      if (!key) return;
+
+      let vote = votes.get(key);
+      if (!vote) {
+        vote = { key, count: 0, interval, activityVotes: new Map() };
+        votes.set(key, vote);
+      }
+      vote.count += 1;
+      if (interval.activityCode !== "") {
+        const code = String(interval.activityCode);
+        const activityVote = vote.activityVotes.get(code) ?? {
+          code,
+          count: 0,
+          label: interval.activityLabel,
+        };
+        activityVote.count += 1;
+        vote.activityVotes.set(code, activityVote);
+      }
+    });
+
+    let winner = null;
+    for (const vote of votes.values()) {
+      if (
+        !winner
+        || vote.count > winner.count
+        || (vote.count === winner.count
+          && vote.key.startsWith("sleep:")
+          && !winner.key.startsWith("sleep:"))
+      ) {
+        winner = vote;
+      }
+    }
+
+    let interval;
+    let key = "";
+    if (winner) {
+      key = winner.key;
+      interval = { ...winner.interval };
+      if (key === "sleep:awake" && winner.activityVotes.size) {
+        let activityWinner = null;
+        for (const vote of winner.activityVotes.values()) {
+          if (!activityWinner || vote.count > activityWinner.count) activityWinner = vote;
+        }
+        interval.activityCode = activityWinner.code;
+        interval.activityLabel = activityWinner.label;
+        interval.label = Number(activityWinner.code) >= 2 && activityWinner.label
+          ? `Awake · ${activityWinner.label}`
+          : "Awake";
+        interval.className = Number(activityWinner.code) >= 2
+          ? `awake-tinted activity-${activityWinner.code}`
+          : "awake";
+      }
+    } else {
+      interval = {
+        label: "No data",
+        sleepStage: "",
+        activityCode: "",
+        activityLabel: "",
+      };
+    }
+
+    const signature = `${key}|${interval.activityCode}|${interval.label}`;
+    if (previousInterval && signature === previousSignature) {
+      previousInterval.end = minute + 1;
+    } else {
+      previousInterval = { ...interval, start: minute, end: minute + 1 };
+      intervals.push(previousInterval);
+      previousSignature = signature;
+    }
+  }
+  return intervals;
+}
+
+function aggregateDays(days, groupSize) {
+  if (groupSize === 1) {
+    return days.map((day) => ({ ...day, endDay: day.day, dayCount: 1 }));
+  }
+  const averaged = [];
+  for (let start = 0; start < days.length; start += groupSize) {
+    const group = days.slice(start, start + groupSize);
+    averaged.push({
+      day: group[0].day,
+      endDay: group[group.length - 1].day,
+      dayCount: group.length,
+      intervals: averageIntervals(group),
+    });
+  }
+  return averaged;
+}
+
+export async function createSpiral(
+  stage,
+  days,
+  axisStartOffset,
+  hiddenSeries,
+  sleepCenterMinutes,
+  onAggregationChange = () => {},
+  initialMergeCutoff = 0.25,
+) {
+  if (!Number.isFinite(initialMergeCutoff) || initialMergeCutoff <= 0 || initialMergeCutoff > 1) {
+    throw new RangeError("Merge cutoff must be greater than 0 and at most 1.");
+  }
   const [THREE, { OrbitControls }] = await Promise.all([
     import("three"),
     import("three/addons/controls/OrbitControls.js"),
@@ -50,23 +181,19 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
   scene.background = new THREE.Color(color("--background", "#f6f7f8"));
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
   const radius = 4;
-  const pitch = Math.max(0.18, 8 / Math.max(days.length, 1));
-  const height = pitch * days.length;
-  const halfHeight = height / 2;
-  const cameraDistance = Math.max(radius * 3.5, height * 1.55);
+  const basePitch = Math.max(0.18, 8 / Math.max(days.length, 1));
   const frontAngle = (axisStartOffset + sleepCenterMinutes) / 1440 * TAU - Math.PI / 2;
   camera.position.set(
-    cameraDistance * 0.65 * Math.cos(frontAngle),
-    cameraDistance * 0.25,
-    cameraDistance * 0.65 * Math.sin(frontAngle),
-  );
+    0.65 * Math.cos(frontAngle),
+    0.25,
+    0.65 * Math.sin(frontAngle),
+  ).normalize().multiplyScalar(radius * 4);
   camera.lookAt(0, 0, 0);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0, 0);
   controls.enableDamping = true;
-  controls.minDistance = radius * 1.2;
-  controls.maxDistance = Math.max(70, cameraDistance * 3);
+  controls.enableZoom = false;
 
   const meshMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
   let surface = null;
@@ -77,6 +204,36 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
   tooltip.className = "spiral-tooltip";
   tooltip.hidden = true;
   stage.append(tooltip);
+  let mergeCutoff = initialMergeCutoff;
+  let dayScale = 1;
+  let wheelRemainder = 0;
+  let visibleDays = aggregateDays(days, 1);
+
+  const minimumDayScale = () => Math.min(1, mergeCutoff / Math.max(days.length, 1));
+  const mergeGroupSize = () => {
+    if (dayScale >= mergeCutoff) return 1;
+    return Math.min(
+      days.length,
+      Math.max(2, Math.ceil(mergeCutoff / dayScale - 1e-10)),
+    );
+  };
+
+  const frameVisibleDays = () => {
+    const pitch = basePitch * (dayScale < mergeCutoff ? mergeCutoff : dayScale);
+    const height = pitch * (visibleDays.length + 1);
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    const target = new THREE.Vector3(0, pitch / 2, 0);
+    const halfVerticalFov = THREE.MathUtils.degToRad(camera.fov) / 2;
+    const halfHorizontalFov = Math.atan(
+      Math.tan(halfVerticalFov) * camera.aspect,
+    );
+    const limitingHalfFov = Math.min(halfVerticalFov, halfHorizontalFov);
+    const boundsRadius = Math.hypot(height / 2, radius);
+    const distance = boundsRadius / Math.sin(limitingHalfFov) * 1.03;
+    camera.position.copy(direction.multiplyScalar(distance).add(target));
+    controls.target.copy(target);
+    camera.lookAt(target);
+  };
 
   const getVisibleColor = (interval) => {
     const activityKey = interval.activityCode === "" ? "" : `activity-${interval.activityCode}`;
@@ -104,7 +261,10 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
     const vertexColors = [];
     const indices = [];
     hitInfo = [];
-    days.forEach((day, dayIndex) => {
+    const pitch = basePitch * (dayScale < mergeCutoff ? mergeCutoff : dayScale);
+    const halfHeight = pitch * visibleDays.length / 2;
+    const halfPitch = pitch / 2;
+    visibleDays.forEach((day, dayIndex) => {
       for (const interval of day.intervals) {
         const segmentColor = getVisibleColor(interval);
         const subdivisions = Math.max(1, Math.ceil((interval.end - interval.start) / 12));
@@ -115,7 +275,6 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
           const endAngle = (axisStartOffset + end) / 1440 * TAU - Math.PI / 2;
           const startY = (dayIndex + start / 1440 + 0.5) * pitch - halfHeight;
           const endY = (dayIndex + end / 1440 + 0.5) * pitch - halfHeight;
-          const halfPitch = pitch / 2;
           const corners = [
             [startAngle, startY + halfPitch],
             [endAngle, endY + halfPitch],
@@ -133,6 +292,8 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
           );
           hitInfo.push({
             day: day.day,
+            endDay: day.endDay ?? day.day,
+            dayCount: day.dayCount ?? 1,
             label: interval.label,
             start,
             end,
@@ -147,8 +308,32 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
     geometry.setIndex(indices);
     surface = new THREE.Mesh(geometry, meshMaterial);
     scene.add(surface);
+    frameVisibleDays();
   };
   rebuildCurve();
+  onAggregationChange(1);
+
+  const onWheel = (event) => {
+    event.preventDefault();
+    const delta = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+      ? event.deltaY * 16
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+        ? event.deltaY * stage.clientHeight
+        : event.deltaY;
+    wheelRemainder += Math.sign(delta) * Math.min(Math.abs(delta), 60);
+    if (Math.abs(wheelRemainder) < 60) return;
+    const levelChange = Math.sign(wheelRemainder);
+    wheelRemainder -= levelChange * 60;
+    const nextScale = levelChange > 0 ? dayScale * 0.8 : dayScale / 0.8;
+    const nextDayScale = Math.max(minimumDayScale(), Math.min(1, nextScale));
+    if (nextDayScale === dayScale) return;
+    dayScale = nextDayScale;
+    const groupSize = mergeGroupSize();
+    visibleDays = aggregateDays(days, groupSize);
+    onAggregationChange(groupSize);
+    rebuildCurve();
+  };
+  renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
 
   const showTooltipAtPointer = (event) => {
     const bounds = renderer.domElement.getBoundingClientRect();
@@ -161,7 +346,10 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
       tooltip.hidden = true;
       return;
     }
-    tooltip.textContent = `${info.label || "No data"} · ${dateLabel(info.day)} · ${clockLabel(
+    const dateRange = info.dayCount > 1
+      ? `${dateLabel(info.day)}–${dateLabel(info.endDay)} (${info.dayCount} days)`
+      : dateLabel(info.day);
+    tooltip.textContent = `${info.label || "No data"} · ${dateRange} · ${clockLabel(
       axisStartOffset + info.start,
     )}–${clockLabel(axisStartOffset + info.end)}`;
     tooltip.hidden = false;
@@ -198,6 +386,7 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
     renderer.setSize(width, stageHeight, false);
     camera.aspect = width / stageHeight;
     camera.updateProjectionMatrix();
+    frameVisibleDays();
   });
   resizeObserver.observe(stage);
   let animationFrame = 0;
@@ -209,6 +398,19 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
   animate();
 
   return {
+    setMergeCutoff(nextCutoff) {
+      if (!Number.isFinite(nextCutoff) || nextCutoff <= 0 || nextCutoff > 1) {
+        throw new RangeError("Merge cutoff must be greater than 0 and at most 1.");
+      }
+      if (nextCutoff === mergeCutoff) return;
+      mergeCutoff = nextCutoff;
+      dayScale = Math.max(minimumDayScale(), dayScale);
+      wheelRemainder = 0;
+      const groupSize = mergeGroupSize();
+      visibleDays = aggregateDays(days, groupSize);
+      onAggregationChange(groupSize);
+      rebuildCurve();
+    },
     updateVisibility(nextHiddenSeries) {
       activeHiddenSeries.clear();
       nextHiddenSeries.forEach((series) => activeHiddenSeries.add(series));
@@ -221,6 +423,7 @@ export async function createSpiral(stage, days, axisStartOffset, hiddenSeries, s
       controls.dispose();
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
+      renderer.domElement.removeEventListener("wheel", onWheel);
       scene.traverse((object) => {
         object.geometry?.dispose();
         if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
