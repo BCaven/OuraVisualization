@@ -157,7 +157,7 @@ export async function createSpiral(
   hiddenSeries,
   sleepCenterMinutes,
   onAggregationChange = () => {},
-  initialMergeCutoff = 0.25,
+  initialMergeCutoff = 0.05,
 ) {
   if (!Number.isFinite(initialMergeCutoff) || initialMergeCutoff <= 0 || initialMergeCutoff > 1) {
     throw new RangeError("Merge cutoff must be greater than 0 and at most 1.");
@@ -175,11 +175,12 @@ export async function createSpiral(
     awake: color("--awake", "#f1f2f4"),
     "activity-0": color("--activity-hatch", "#71787f"),
     "activity-1": color("--activity-rest", "#89949a"),
-    "activity-2": color("--track-background", "#1e2225"),
+    "activity-2": color("--background", "#161a1d"),
     "activity-3": color("--activity-low", "#59456f"),
     "activity-4": color("--activity-medium", "#78648f"),
     "activity-5": color("--activity-high", "#9988ad"),
-    neutral: color("--line", "#d7dcdf"),
+    noData: color("--background", "#161a1d"),
+    neutral: color("--background", "#161a1d"),
   };
   const colors = Object.fromEntries(
     Object.entries(palette).map(([key, value]) => [key, new THREE.Color(value)]),
@@ -211,9 +212,36 @@ export async function createSpiral(
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0, 0);
   controls.enableDamping = true;
+  controls.enablePan = false;
   controls.enableZoom = false;
 
+  const hatchColor = new THREE.Color(color("--background", "#161a1d"));
   const meshMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  meshMaterial.onBeforeCompile = (shader) => {
+    shader.uniforms.hatchColor = { value: hatchColor };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute float hatch;\nattribute vec2 hatchUv;\nvarying float vHatch;\nvarying vec2 vHatchUv;",
+      )
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvHatch = hatch;\nvHatchUv = hatchUv;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform vec3 hatchColor;\nvarying float vHatch;\nvarying vec2 vHatchUv;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float hatchPhase = fract((vHatchUv.x + vHatchUv.y) * 5.0);
+        float hatchDistance = min(hatchPhase, 1.0 - hatchPhase);
+        float hatchLine = 1.0 - smoothstep(0.06, 0.12, hatchDistance);
+        diffuseColor.rgb = mix(diffuseColor.rgb, hatchColor, hatchLine * vHatch);`,
+      );
+  };
   let surface = null;
   let hitInfo = [];
   const raycaster = new THREE.Raycaster();
@@ -236,24 +264,51 @@ export async function createSpiral(
     );
   };
 
-  const frameVisibleDays = () => {
+  const fitCameraToVisibleGeometry = () => {
     const pitch = basePitch * (dayScale < mergeCutoff ? mergeCutoff : dayScale);
     const height = pitch * (visibleDays.length + 1);
-    const direction = camera.position.clone().sub(controls.target).normalize();
     const target = new THREE.Vector3(0, pitch / 2, 0);
+    const direction = camera.position.clone().sub(controls.target).normalize();
+    camera.position.copy(direction.clone().add(target));
+    camera.lookAt(target);
+
+    const screenRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const screenUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     const halfVerticalFov = THREE.MathUtils.degToRad(camera.fov) / 2;
     const halfHorizontalFov = Math.atan(
       Math.tan(halfVerticalFov) * camera.aspect,
     );
-    const limitingHalfFov = Math.min(halfVerticalFov, halfHorizontalFov);
-    const boundsRadius = Math.hypot(height / 2, radius);
-    const distance = boundsRadius / Math.sin(limitingHalfFov) * 1.03;
+    const halfHeight = height / 2;
+    const support = (vector) => (
+      halfHeight * Math.abs(vector.y) + radius * Math.hypot(vector.x, vector.z)
+    );
+    const fitAxis = (axis, halfFov) => {
+      const tangent = Math.tan(halfFov);
+      return Math.max(...[-1, 1].map((sign) => {
+        const extent = direction.clone().addScaledVector(axis, sign / tangent);
+        return support(extent);
+      }));
+    };
+    const distance = Math.max(
+      fitAxis(screenUp, halfVerticalFov),
+      fitAxis(screenRight, halfHorizontalFov),
+      support(direction) + camera.near,
+      camera.near * 2,
+    ) * 1.03;
+    const boundsRadius = Math.hypot(halfHeight, radius);
+    const requiredFar = distance + boundsRadius * 1.1;
+    if (requiredFar > camera.far) {
+      camera.far = requiredFar;
+      camera.updateProjectionMatrix();
+    }
     camera.position.copy(direction.multiplyScalar(distance).add(target));
     controls.target.copy(target);
     camera.lookAt(target);
   };
+  const frameVisibleDays = () => fitCameraToVisibleGeometry();
 
   const getVisibleColor = (interval) => {
+    if (interval.label === "No data") return colors.noData;
     const activityKey = interval.activityCode === "" ? "" : `activity-${interval.activityCode}`;
     const activityVisible = activityKey && !activeHiddenSeries.has(activityKey);
     if (["deep", "light", "rem"].includes(interval.sleepStage)) {
@@ -277,6 +332,8 @@ export async function createSpiral(
     }
     const positions = [];
     const vertexColors = [];
+    const hatchValues = [];
+    const hatchUvs = [];
     const indices = [];
     hitInfo = [];
     const pitch = basePitch * (dayScale < mergeCutoff ? mergeCutoff : dayScale);
@@ -285,6 +342,11 @@ export async function createSpiral(
     visibleDays.forEach((day, dayIndex) => {
       for (const interval of day.intervals) {
         const segmentColor = getVisibleColor(interval);
+        const hatchValue = interval.activityCode === "0"
+          && !interval.sleepStage
+          && !activeHiddenSeries.has("activity-0")
+          ? 1
+          : 0;
         const subdivisions = Math.max(1, Math.ceil((interval.end - interval.start) / 12));
         for (let step = 0; step < subdivisions; step += 1) {
           const start = interval.start + (interval.end - interval.start) * step / subdivisions;
@@ -303,6 +365,8 @@ export async function createSpiral(
           for (const [angle, y] of corners) {
             positions.push(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
             vertexColors.push(segmentColor.r, segmentColor.g, segmentColor.b);
+            hatchValues.push(hatchValue);
+            hatchUvs.push(angle * radius, y);
           }
           indices.push(
             firstVertex, firstVertex + 1, firstVertex + 2,
@@ -324,6 +388,8 @@ export async function createSpiral(
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(vertexColors, 3));
+    geometry.setAttribute("hatch", new THREE.Float32BufferAttribute(hatchValues, 1));
+    geometry.setAttribute("hatchUv", new THREE.Float32BufferAttribute(hatchUvs, 2));
     geometry.setIndex(indices);
     surface = new THREE.Mesh(geometry, meshMaterial);
     scene.add(surface);
@@ -413,6 +479,7 @@ export async function createSpiral(
   const animate = () => {
     animationFrame = requestAnimationFrame(animate);
     controls.update();
+    fitCameraToVisibleGeometry();
     renderer.render(scene, camera);
   };
   animate();

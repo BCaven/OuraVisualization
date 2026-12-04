@@ -19,7 +19,8 @@ const activityInfo = {
 const hiddenSeries = new Set();
 let spiralView = null;
 let browserSessionId = null;
-let mergeCutoffPercent = 25;
+let mergeCutoffPercent = 5;
+const defaultRangeDays = 90;
 const byId = (id) => document.getElementById(id);
 const sessionStorageKey = "oura-visualization-session";
 const dateInput = (date) => {
@@ -631,7 +632,7 @@ function applyPreset(days) {
 async function initialize() {
   const today = new Date();
   const start = new Date(today);
-  start.setDate(start.getDate() - 29);
+  start.setDate(start.getDate() - (defaultRangeDays - 1));
   byId("start-date").value = dateInput(start);
   byId("end-date").value = dateInput(today);
 

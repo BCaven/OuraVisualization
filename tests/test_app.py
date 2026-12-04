@@ -20,6 +20,11 @@ def test_home_page_is_served() -> None:
     assert "prefers-color-scheme" not in response.text
     assert "<h1" not in response.text
     assert 'id="range-form"' in response.text
+    assert 'class="preset-button active" data-days="90">90 days</button>' in response.text
+    assert 'data-days="180">180 days</button>' in response.text
+    assert 'data-days="365">365 days</button>' in response.text
+    assert 'data-days="7"' not in response.text
+    assert 'data-days="30"' not in response.text
     assert "PERSONAL INSIGHTS" not in response.text
     assert "Sleep stages are shown at the resolution" not in response.text
     assert "Only the collection you select is fetched" not in response.text
@@ -41,7 +46,7 @@ def test_home_page_is_served() -> None:
     assert 'id="viewer-overlays"' in response.text
     assert 'id="overlay-toggle"' in response.text
     assert 'id="merge-cutoff"' in response.text
-    assert 'type="number" min="1" max="100" step="1" value="25" required' in response.text
+    assert 'type="number" min="1" max="100" step="1" value="5" required' in response.text
     assert 'aria-label="Merge cutoff percent of day height"' in response.text
     assert "TIME OF DAY" not in response.text
 
@@ -56,9 +61,10 @@ def test_frontend_assets_are_served_locally() -> None:
     assert "color-scheme: dark;" in stylesheet.text
     assert "prefers-color-scheme" not in stylesheet.text
     assert ".hypnogram" in stylesheet.text
-    assert "--activity-inactive: var(--track-background)" in stylesheet.text
+    assert "--activity-inactive: var(--background)" in stylesheet.text
     assert "--activity-low: #44334f" in stylesheet.text
     assert "--activity-high: #706080" in stylesheet.text
+    assert "var(--activity-hatch) 0 2px, var(--background) 2px 5px" in stylesheet.text
     assert ".viewer { position: relative; overflow: hidden" in stylesheet.text
     assert ".viewer-overlays" in stylesheet.text
     assert ".overlay-toggle" in stylesheet.text
@@ -77,6 +83,14 @@ def test_frontend_assets_are_served_locally() -> None:
     assert "Raycaster" in spiral.text
     assert "averageIntervals" in spiral.text
     assert "controls.enableZoom = false" in spiral.text
+    assert "controls.enablePan = false" in spiral.text
+    assert "controls.target.copy(target)" in spiral.text
+    assert "const requiredFar = distance + boundsRadius * 1.1" in spiral.text
+    assert "camera.far = requiredFar" in spiral.text
+    assert 'if (interval.label === "No data") return colors.noData;' in spiral.text
+    assert "hatchColor" in spiral.text
+    assert "smoothstep(0.06, 0.12, hatchDistance)" in spiral.text
+    assert 'geometry.setAttribute("hatchUv"' in spiral.text
     assert 'addEventListener("wheel"' in spiral.text
     assert "mergeGroupSize" in spiral.text
     assert "setMergeCutoff(nextCutoff)" in spiral.text

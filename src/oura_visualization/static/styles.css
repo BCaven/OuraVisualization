@@ -26,12 +26,11 @@
   --rem: #66c5df;
   --awake: #f1f2f4;
   --activity-rest: #89949a;
-  --activity-inactive: var(--track-background);
+  --activity-inactive: var(--background);
   --activity-low: #44334f;
   --activity-medium: #594563;
   --activity-high: #706080;
   --activity-hatch: #89949a;
-  --track-background: #1e2225;
 }
 
 * { box-sizing: border-box; }
@@ -84,7 +83,7 @@ h2 { margin: 0; color: var(--foreground); font-family: "Avenir Next", Avenir, "S
 .stage-light { background: var(--light); }
 .stage-rem { background: var(--rem); }
 .stage-awake { background: var(--awake); }
-.activity-nonwear { background: repeating-linear-gradient(135deg, var(--activity-hatch) 0 1px, var(--track-background) 1px 4px); }
+.activity-nonwear { background: repeating-linear-gradient(135deg, var(--activity-hatch) 0 2px, var(--background) 2px 5px); }
 .activity-rest { background: var(--activity-rest); }
 .activity-inactive { background: var(--activity-inactive); }
 .activity-low { background: var(--activity-low); }

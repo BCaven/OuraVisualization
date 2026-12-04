@@ -4,7 +4,7 @@
 > This project has been deployed. You can view it online or build it locally.
 
 Local visualization tool for Oura sleep and activity data. \
-Sleep and activity are displayed on a continuous 3D spiral: each revolution is 24 hours, and the spiral advances along its axis as dates progress. This avoids placing the same time of day at opposite ends of a flat chart. Drag to rotate the camera; it automatically reframes the rendered selection as its height changes. Scrolling down thins individual days; once a day falls below the configurable **Merge cutoff** (% of its original height), consecutive days are merged by minute using the most frequent category. Scrolling up restores thinner groups and then individual days.
+Sleep and activity are displayed on a continuous 3D spiral: each revolution is 24 hours, and the spiral advances along its axis as dates progress. This avoids placing the same time of day at opposite ends of a flat chart. Drag to rotate the camera; panning is disabled so the view stays centered on the data, and camera distance adjusts to fit the visible geometry as its height and viewing angle change. Scrolling down thins individual days; once a day falls below the configurable **Merge cutoff** (% of its original height), consecutive days are merged by minute using the most frequent category. Scrolling up restores thinner groups and then individual days.
 Hover over the spiral to see the category, date, and time for a segment.
 
 
