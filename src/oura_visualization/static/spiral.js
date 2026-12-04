@@ -1,4 +1,5 @@
 const TAU = Math.PI * 2;
+const timeToAngle = (minutes) => Math.PI / 2 - minutes / 1440 * TAU;
 
 const dateLabel = (value) => new Intl.DateTimeFormat(undefined, {
   month: "short",
@@ -199,7 +200,7 @@ export async function createSpiral(
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 500);
   const radius = 4;
   const basePitch = Math.max(0.18, 8 / Math.max(days.length, 1));
-  const frontAngle = (axisStartOffset + sleepCenterMinutes) / 1440 * TAU - Math.PI / 2;
+  const frontAngle = timeToAngle(axisStartOffset + sleepCenterMinutes);
   camera.position.set(
     0.65 * Math.cos(frontAngle),
     0.25,
@@ -288,8 +289,8 @@ export async function createSpiral(
         for (let step = 0; step < subdivisions; step += 1) {
           const start = interval.start + (interval.end - interval.start) * step / subdivisions;
           const end = interval.start + (interval.end - interval.start) * (step + 1) / subdivisions;
-          const startAngle = (axisStartOffset + start) / 1440 * TAU - Math.PI / 2;
-          const endAngle = (axisStartOffset + end) / 1440 * TAU - Math.PI / 2;
+          const startAngle = timeToAngle(axisStartOffset + start);
+          const endAngle = timeToAngle(axisStartOffset + end);
           const startY = (dayIndex + start / 1440 + 0.5) * pitch - halfHeight;
           const endY = (dayIndex + end / 1440 + 0.5) * pitch - halfHeight;
           const corners = [
