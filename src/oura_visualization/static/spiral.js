@@ -29,6 +29,7 @@ function averageIntervals(group) {
   for (let minute = 0; minute < 1440; minute += 1) {
     const sampleMinute = minute + 0.5;
     const votes = new Map();
+    const activityNameVotes = new Map();
     group.forEach((day, dayIndex) => {
       const dayIntervals = day.intervals;
       let intervalIndex = intervalIndexes[dayIndex];
@@ -41,6 +42,14 @@ function averageIntervals(group) {
       intervalIndexes[dayIndex] = intervalIndex;
       const interval = dayIntervals[intervalIndex];
       if (!interval) return;
+      if (interval.activityName) {
+        const activityNameVote = activityNameVotes.get(interval.activityName) ?? {
+          name: interval.activityName,
+          count: 0,
+        };
+        activityNameVote.count += 1;
+        activityNameVotes.set(interval.activityName, activityNameVote);
+      }
       const key = categoryKey(interval);
       if (!key) return;
 
@@ -103,7 +112,15 @@ function averageIntervals(group) {
       };
     }
 
-    const signature = `${key}|${interval.activityCode}|${interval.label}`;
+    let activityNameWinner = null;
+    for (const vote of activityNameVotes.values()) {
+      if (!activityNameWinner || vote.count > activityNameWinner.count) {
+        activityNameWinner = vote;
+      }
+    }
+    interval.activityName = activityNameWinner?.name ?? "";
+
+    const signature = `${key}|${interval.activityCode}|${interval.label}|${interval.activityName}`;
     if (previousInterval && signature === previousSignature) {
       previousInterval.end = minute + 1;
     } else {
@@ -295,6 +312,7 @@ export async function createSpiral(
             endDay: day.endDay ?? day.day,
             dayCount: day.dayCount ?? 1,
             label: interval.label,
+            activityName: interval.activityName,
             start,
             end,
           });
@@ -349,7 +367,8 @@ export async function createSpiral(
     const dateRange = info.dayCount > 1
       ? `${dateLabel(info.day)}–${dateLabel(info.endDay)} (${info.dayCount} days)`
       : dateLabel(info.day);
-    tooltip.textContent = `${info.label || "No data"} · ${dateRange} · ${clockLabel(
+    const activityName = info.activityName ? ` · ${info.activityName}` : "";
+    tooltip.textContent = `${info.label || "No data"}${activityName} · ${dateRange} · ${clockLabel(
       axisStartOffset + info.start,
     )}–${clockLabel(axisStartOffset + info.end)}`;
     tooltip.hidden = false;

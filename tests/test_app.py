@@ -62,6 +62,8 @@ def test_frontend_assets_are_served_locally() -> None:
     assert "loadDashboardRange" in script.text
     assert "getMedianSleepCenter" in script.text
     assert "activityEndDate" in script.text
+    assert "getWorkoutIntervals" in script.text
+    assert '["workout", activityStartDate, activityEndDate]' in script.text
     assert "sessionStorage" in script.text
     assert "X-Session-ID" in script.text
     assert "/api/oauth/authorize" in script.text
@@ -75,10 +77,11 @@ def test_frontend_assets_are_served_locally() -> None:
     assert "setMergeCutoff(nextCutoff)" in spiral.text
     assert "const frameVisibleDays = () =>" in spiral.text
     assert "frameVisibleDays();" in spiral.text
+    assert "info.activityName" in spiral.text
     assert "ArrowHelper" not in spiral.text
     assert "spiral-axis-label" not in spiral.text
     assert ".spiral-axis-label" not in stylesheet.text
-    assert "font-size: 14px" in stylesheet.text
+    assert "font-size: 28px" in stylesheet.text
 
 
 def test_status_reports_empty_in_memory_store() -> None:

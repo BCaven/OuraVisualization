@@ -177,6 +177,102 @@ function getActivityIntervals(record, axisDay, axisStartOffset) {
   return intervals;
 }
 
+function formatActivityName(value) {
+  return value
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .split(/\s+/)
+    .map((word) => word ? `${word[0].toUpperCase()}${word.slice(1)}` : "")
+    .join(" ");
+}
+
+function getWorkoutIntervals(workouts, axisDay, axisStartOffset) {
+  const [axisYear, axisMonth, axisDate] = axisDay.split("-").map(Number);
+  const axisMidnight = Date.UTC(axisYear, axisMonth - 1, axisDate);
+  const localStartPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?/;
+
+  return workouts.flatMap((workout) => {
+    const startDateTime = workout.start_datetime;
+    const endDateTime = workout.end_datetime;
+    if (typeof startDateTime !== "string" || typeof endDateTime !== "string") return [];
+
+    const startMatch = localStartPattern.exec(startDateTime);
+    const startTimestamp = Date.parse(startDateTime);
+    const endTimestamp = Date.parse(endDateTime);
+    if (
+      !startMatch
+      || !Number.isFinite(startTimestamp)
+      || !Number.isFinite(endTimestamp)
+      || endTimestamp <= startTimestamp
+    ) {
+      return [];
+    }
+
+    const label = typeof workout.label === "string" ? workout.label.trim() : "";
+    const activity = typeof workout.activity === "string" ? workout.activity.trim() : "";
+    const name = label || formatActivityName(activity);
+    if (!name) return [];
+
+    const [, year, month, day, hour, minute, second = "0"] = startMatch;
+    const localStart = Date.UTC(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hour),
+      Number(minute),
+      Number(second),
+    );
+    const startOffset = (localStart - axisMidnight) / 60_000 - axisStartOffset;
+    const durationMinutes = (endTimestamp - startTimestamp) / 60_000;
+    const start = Math.max(0, startOffset);
+    const end = Math.min(1440, startOffset + durationMinutes);
+    return end > start ? [{ start, end, name }] : [];
+  }).sort((left, right) => left.start - right.start);
+}
+
+function addWorkoutNames(intervals, workouts) {
+  if (!workouts.length) return intervals;
+
+  const boundaries = [...new Set([
+    ...intervals.flatMap((interval) => [interval.start, interval.end]),
+    ...workouts.flatMap((workout) => [workout.start, workout.end]),
+  ])].sort((left, right) => left - right);
+  const namedIntervals = [];
+  let intervalIndex = 0;
+  let previousSignature = "";
+
+  for (let index = 0; index < boundaries.length - 1; index += 1) {
+    const start = boundaries[index];
+    const end = boundaries[index + 1];
+    while (intervalIndex < intervals.length && intervals[intervalIndex].end <= start) {
+      intervalIndex += 1;
+    }
+    const interval = intervals[intervalIndex];
+    if (!interval || interval.start > start || interval.end < end) continue;
+
+    const activityName = [...new Set(
+      workouts
+        .filter((workout) => workout.start <= start && workout.end >= end)
+        .map((workout) => workout.name),
+    )].join(", ");
+    const signature = JSON.stringify([
+      interval.className,
+      interval.label,
+      interval.sleepStage,
+      interval.activityCode,
+      activityName,
+    ]);
+    const previous = namedIntervals[namedIntervals.length - 1];
+    if (previous && signature === previousSignature && previous.end === start) {
+      previous.end = end;
+    } else {
+      namedIntervals.push({ ...interval, start, end, activityName });
+      previousSignature = signature;
+    }
+  }
+  return namedIntervals;
+}
+
 function getSleepMidpointMinutes(day, sleep) {
   const bedtime = new Date(sleep.bedtime_start);
   const bedEnd = new Date(sleep.bedtime_end);
@@ -410,14 +506,16 @@ function fillTimelineGaps(intervals) {
   return complete;
 }
 
-async function buildTimeline(startDate, endDate, sleepDays, activityRecords) {
+async function buildTimeline(startDate, endDate, sleepDays, activityRecords, workoutRecords) {
   const container = byId("hypnogram");
   if (spiralView) {
     spiralView.dispose();
     spiralView = null;
   }
   byId("spiral-stage").replaceChildren();
-  const hasData = sleepDays.length > 0 || activityRecords.length > 0;
+  const hasData = sleepDays.length > 0
+    || activityRecords.length > 0
+    || workoutRecords.length > 0;
   if (!hasData) {
     byId("hypnogram-count").textContent = "No data";
     byId("sleep-empty").hidden = false;
@@ -445,10 +543,16 @@ async function buildTimeline(startDate, endDate, sleepDays, activityRecords) {
   container.hidden = days.length === 0;
   if (!days.length) return;
 
-  const spiralDays = days.map((day) => ({
-    day: day.day,
-    intervals: fillTimelineGaps(combineTimelineIntervals(day, axisStartOffset, sleepPeriods)),
-  }));
+  const spiralDays = days.map((day) => {
+    const intervals = fillTimelineGaps(
+      combineTimelineIntervals(day, axisStartOffset, sleepPeriods),
+    );
+    const workouts = getWorkoutIntervals(workoutRecords, day.day, axisStartOffset);
+    return {
+      day: day.day,
+      intervals: addWorkoutNames(intervals, workouts),
+    };
+  });
   const updateAggregationLabel = (daysPerGroup) => {
     const rangeLabel = `${days.length} ${days.length === 1 ? "day" : "days"}`;
     byId("hypnogram-count").textContent = daysPerGroup > 1
@@ -479,12 +583,17 @@ async function loadDashboardRange(startDate, endDate) {
     const requests = [
       ["sleep", activityStartDate, activityEndDate],
       ["daily_activity", activityStartDate, activityEndDate],
+      ["workout", activityStartDate, activityEndDate],
     ].map(([collection, rangeStart, rangeEnd]) => {
       const query = new URLSearchParams({ start_date: rangeStart, end_date: rangeEnd });
       return requestJson(`/api/data/${collection}?${query}`);
     });
-    const [sleepPayload, activityPayload] = await Promise.all(requests);
-    for (const [label, payload] of [["sleep", sleepPayload], ["activity", activityPayload]]) {
+    const [sleepPayload, activityPayload, workoutPayload] = await Promise.all(requests);
+    for (const [label, payload] of [
+      ["sleep", sleepPayload],
+      ["activity", activityPayload],
+      ["workout", workoutPayload],
+    ]) {
       if (!Array.isArray(payload.data)) {
         throw new Error(`The ${label} data response has an unexpected format.`);
       }
@@ -496,6 +605,7 @@ async function loadDashboardRange(startDate, endDate) {
       endDate,
       days,
       activityPayload.data,
+      workoutPayload.data,
     );
     await refreshStatus();
   } catch (error) {
