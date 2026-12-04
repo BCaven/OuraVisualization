@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import date, timedelta
 from importlib.resources import files
 from typing import AsyncIterator
+from uuid import UUID, uuid4
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -12,14 +14,22 @@ from oura_visualization.oura import COLLECTIONS, OuraClient, OuraOAuth, OuraRequ
 from oura_visualization.store import InMemoryStore
 
 
+@dataclass
+class BrowserSession:
+    oauth: OuraOAuth
+    oura_client: OuraClient
+    data_store: InMemoryStore
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    app.state.data_store = InMemoryStore()
+    app.state.sessions: dict[str, BrowserSession] = {}
     async with httpx.AsyncClient(timeout=30.0) as client:
-        app.state.oauth = OuraOAuth(client)
-        app.state.oura_client = OuraClient(client, app.state.oauth)
+        app.state.http_client = client
         yield
-    app.state.data_store.clear()
+        for session in app.state.sessions.values():
+            session.data_store.clear()
+        app.state.sessions.clear()
 
 
 app = FastAPI(title="Oura Visualization and Analysis", lifespan=lifespan)
@@ -30,6 +40,32 @@ app.mount(
 )
 
 
+def get_browser_session(
+    response: Response,
+    session_id: str | None = Header(default=None, alias="X-Session-ID"),
+) -> BrowserSession:
+    if session_id:
+        try:
+            session_id = str(UUID(session_id))
+        except ValueError:
+            session_id = None
+    if not session_id:
+        session_id = str(uuid4())
+        response.headers["X-Session-ID"] = session_id
+
+    sessions: dict[str, BrowserSession] = app.state.sessions
+    session = sessions.get(session_id)
+    if session is None:
+        oauth = OuraOAuth(app.state.http_client)
+        session = BrowserSession(
+            oauth=oauth,
+            oura_client=OuraClient(app.state.http_client, oauth),
+            data_store=InMemoryStore(),
+        )
+        sessions[session_id] = session
+    return session
+
+
 @app.get("/", include_in_schema=False)
 def home() -> FileResponse:
     index = files("oura_visualization").joinpath("static/index.html")
@@ -37,9 +73,11 @@ def home() -> FileResponse:
 
 
 @app.get("/api/status")
-def status() -> dict[str, object]:
-    store: InMemoryStore = app.state.data_store
-    oauth: OuraOAuth = app.state.oauth
+def status(
+    session: BrowserSession = Depends(get_browser_session),
+) -> dict[str, object]:
+    store = session.data_store
+    oauth = session.oauth
     return {
         "status": "ready",
         "oura_configured": oauth.configured,
@@ -50,15 +88,17 @@ def status() -> dict[str, object]:
     }
 
 
-@app.get("/auth/oura", include_in_schema=False)
-def authorize_oura() -> RedirectResponse:
-    oauth: OuraOAuth = app.state.oauth
+@app.post("/api/oauth/authorize")
+def authorize_oura(
+    session: BrowserSession = Depends(get_browser_session),
+) -> dict[str, str]:
+    oauth = session.oauth
     if not oauth.configured:
         raise HTTPException(
             status_code=503,
             detail="Set OURA_CLIENT_ID and OURA_CLIENT_SECRET before connecting Oura.",
         )
-    return RedirectResponse(oauth.authorization_url(), status_code=302)
+    return {"authorization_url": oauth.authorization_url()}
 
 
 @app.get("/oauth/callback", include_in_schema=False)
@@ -67,9 +107,18 @@ async def oauth_callback(
     code: str | None = None,
     error: str | None = None,
 ) -> RedirectResponse:
-    oauth: OuraOAuth = app.state.oauth
-    if not oauth.validate_state(state):
+    matched_session = next(
+        (
+            (session_id, candidate)
+            for session_id, candidate in app.state.sessions.items()
+            if candidate.oauth.validate_state(state)
+        ),
+        None,
+    )
+    if matched_session is None:
         raise HTTPException(status_code=400, detail="Invalid or expired OAuth state")
+    session_id, session = matched_session
+    oauth = session.oauth
     if error:
         oauth.clear_pending_authorization()
         raise HTTPException(status_code=400, detail=f"Oura authorization failed: {error}")
@@ -79,7 +128,8 @@ async def oauth_callback(
         await oauth.exchange_code(code)
     except (httpx.HTTPError, OuraRequestError) as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return RedirectResponse("/", status_code=303)
+    session.data_store.clear()
+    return RedirectResponse(f"/#session_id={session_id}", status_code=303)
 
 
 @app.get("/api/data/{collection}")
@@ -87,6 +137,7 @@ async def get_data(
     collection: str,
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    session: BrowserSession = Depends(get_browser_session),
 ) -> dict[str, object]:
     if collection not in COLLECTIONS:
         raise HTTPException(status_code=404, detail="Unknown Oura collection")
@@ -97,17 +148,16 @@ async def get_data(
     if requested_start > requested_end:
         raise HTTPException(status_code=400, detail="start_date must be on or before end_date")
 
-    oauth: OuraOAuth = app.state.oauth
+    oauth = session.oauth
     if not oauth.connected:
         raise HTTPException(status_code=401, detail="Connect Oura before loading data")
 
-    store: InMemoryStore = app.state.data_store
+    store = session.data_store
     start_key, end_key = requested_start.isoformat(), requested_end.isoformat()
     documents = store.get_collection(collection, start_key, end_key)
     if documents is None:
-        oura_client: OuraClient = app.state.oura_client
         try:
-            documents = await oura_client.get_collection(
+            documents = await session.oura_client.get_collection(
                 collection, requested_start, requested_end
             )
         except (httpx.HTTPError, OuraRequestError) as exc:

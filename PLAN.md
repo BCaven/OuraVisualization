@@ -13,8 +13,8 @@
 
 1. **Local Python service:** FastAPI serves the browser UI and local API, bound to loopback by default.
 2. **Oura authorization and sync:** Use Oura OAuth 2.0 with `state` and PKCE. Each installation supplies its own Oura application credentials through local configuration; never commit them or expose tokens to browser code. Keep access and refresh tokens in RAM and require sign-in again after restart.
-3. **Transient data pipeline:** Fetch data lazily when the user requests a collection/date range, use pagination, cache raw responses in RAM for that range, and discard them on shutdown. Track sync status and handle retries/rate limits.
-4. **Visualization:** Build a responsive dashboard with date-range controls and a per-day, 24-hour timeline centered on the median nightly sleep midpoint in the selected range. Combine sleep stages with Oura's 5-minute activity classifications, plus daily readiness, sleep, and activity scores; let users toggle each sleep stage, activity class, and score column. Deep, light, and REM stages replace activity; awake stages tint inactive-or-higher activity. Keep daily stress summaries off the hourly axis unless the API exposes intraday timing.
+3. **Transient data pipeline:** Fetch data lazily when the user requests a collection/date range, use pagination, cache raw responses in RAM for that range and browser tab, and discard them on shutdown. Track sync status and handle retries/rate limits.
+4. **Visualization:** Build a full-page Three.js helix with hideable controls, where each revolution represents 24 hours and the helix advances chronologically. Use contiguous rectangular bands, show category/date/time on hover, let users orbit, and automatically frame the rendered selection. Scrolling thins/thickens individual days; below the user-configurable cutoff, consecutive days merge by minute using the most frequent category. Combine sleep stages with Oura's 5-minute activity classifications; let users toggle each sleep stage and activity class. Deep, light, and REM stages replace activity; awake stages tint inactive-or-higher activity.
 5. **Local analysis:** Start with descriptive statistics and trends; add optional local ML after data loading and memory needs are measured. Do not send health data to third-party model services.
 6. **Cross-platform use:** Provide a straightforward local setup for Windows, macOS, and Linux, using a browser as the UI.
 
@@ -23,7 +23,7 @@
 1. Create the Python/web application skeleton and tests.
 2. Implement OAuth and secure local credential handling.
 3. Implement API ingestion, pagination, in-memory storage, and sync status.
-4. Add the combined sleep/activity timeline and long-range visualizations.
+4. Add the combined sleep/activity spiral and long-range visualizations.
 5. Add local statistics and then optional local ML.
 6. Test end-to-end memory use and request time with broad date ranges and larger synthetic datasets. If memory is excessive, use smaller date windows or chunked processing; persistent health-data caching requires an explicit product decision.
 
@@ -47,7 +47,8 @@ Measure peak process memory and load time after download, parsing, feature prepa
 ## Implementation progress
 
 - [x] Python/FastAPI local app shell and responsive status page.
-- [x] Responsive dashboard with manual range selection, a combined sleep/activity timeline, and daily score columns.
+- [x] Responsive dashboard with manual range selection and a combined sleep/activity spiral.
+- [x] Continuous Three.js spiral with orbit/zoom controls and contiguous turns to distinguish equal times on different dates.
 - [x] OAuth authorization-code flow with state, PKCE, and in-memory access/refresh tokens.
 - [x] Explicit lazy collection/date-range fetch with paginated API reads and session-only range cache.
 - [ ] Statistical analysis and optional local ML.

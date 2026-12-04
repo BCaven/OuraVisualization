@@ -1,11 +1,8 @@
 # Oura Visualization and Analysis
 
-![Oura sleep and activity timeline example](assets/screenshot.png)
-*Example data is synthetic; no real Oura or personal health data is shown.*
-
-
 Local visualization tool for Oura sleep and activity data. \
-Data is displayed in a 2D graph with hours in the X axis and Days in the Y axis.
+Sleep and activity are displayed on a continuous 3D spiral: each revolution is 24 hours, and the spiral advances along its axis as dates progress. This avoids placing the same time of day at opposite ends of a flat chart. Drag to rotate the camera; it automatically reframes the rendered selection as its height changes. Scrolling down thins individual days; once a day falls below the configurable **Merge cutoff** (% of its original height), consecutive days are merged by minute using the most frequent category. Scrolling up restores thinner groups and then individual days.
+Hover over the spiral to see the category, date, and time for a segment.
 
 
 
@@ -24,7 +21,9 @@ uvicorn oura_visualization.main:app --app-dir src --host 127.0.0.1 --port 8000 -
 
 Register an Oura API application at <https://developer.ouraring.com/applications> and set its redirect URI to `http://localhost:8000/oauth/callback`. Oura requires `localhost` for plain HTTP local redirects. The client ID and secret go only in the ignored local `.env` file.
 
-Open <http://127.0.0.1:8000> and choose **Connect Oura**. OAuth tokens remain in memory; you will need to connect again after restarting the app. After connecting, choose a date range and load it to view sleep stages and 5-minute activity classifications on one daily timeline, with readiness, sleep, and activity scores alongside it. The 24-hour timeline centers on the median nightly sleep midpoint in the selected range, and each sleep stage, activity class, and score column can be toggled in the legend. Deep, light, and REM stages take priority over activity; awake sleep tints inactive-or-higher activity. Daily stress is not plotted on the hourly axis because the API only provides daily stress summaries. Sign-in does not trigger a history import. Requested records are held in memory and cached for that collection/range until shutdown.
+Open <http://127.0.0.1:8000> and choose **Connect Oura**. Each browser tab gets its own Oura session and in-memory data cache; the OAuth callback restores the correct tab even if browser storage is unavailable. OAuth tokens remain in memory; you will need to connect again after restarting the app. After connecting, choose a date range and load it to view sleep stages and 5-minute activity classifications on the spiral. Each sleep stage and activity class can be toggled in the legend, and the controls overlay can be hidden to give the viewer the full page. Hover over the spiral to see the category, workout name when available, date, and time for a segment. The spiral uses adjacent rectangular bands. Deep, light, and REM stages take priority over activity; awake sleep tints inactive-or-higher activity. Sign-in does not trigger a history import. Requested records are held in memory and cached for that collection/range until shutdown.
+
+The browser downloads Three.js and its orbit controls from jsDelivr to render the chart. Oura health data is not sent to the CDN.
 
 On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
 Create the local configuration there with `Copy-Item .env.example .env` (instead of `cp`).
